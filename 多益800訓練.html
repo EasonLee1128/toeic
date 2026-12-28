@@ -9693,7 +9693,7 @@ function parseGrammar(){
   }
   return out;
 }
-const G9 = {rows:[["簡單式","事實、習慣，或某個時間做的事"],["進行式","那個時間點正在做"],["完成式","到那個時間點為止，已經做完"],["完成進行式","到那個時間點為止，一直在做"]], cols:["過去","現在","未來"],
+const G9 = {rows:[["簡單式","事實、習慣，或某個時間做的事"],["進行式","那個時間點正在做"],["完成式","到那個時間點為止，已經做完"],["完成進行式","到那個時間點為止，一直在做（最後背）"]], cols:["過去","現在","未來"],
   f:{"過去簡單式":["動詞過去式","wrote"],"現在簡單式":["動詞原形（he、she、it 加 s）","writes"],"未來簡單式":["will＋原形","will write"],
      "過去進行式":["was／were＋V-ing","was writing"],"現在進行式":["am／is／are＋V-ing","is writing"],"未來進行式":["will be＋V-ing","will be writing"],
      "過去完成式":["had＋過去分詞","had written"],"現在完成式":["have／has＋過去分詞","has written"],"未來完成式":["will have＋過去分詞","will have written"],
@@ -9705,11 +9705,10 @@ function tenseGrid(b){
     h("div", {class:"gf"}, f[0]),
     h("div", {class:"ge", lang:"en"}, h("span", {onclick(e){ e.currentTarget.classList.add("show"); }}, "She ", h("strong", null, f[1])))); };
   const row = i => [h("div", {class:"gr"}, h("b", null, G9.rows[i][0]), "　" + G9.rows[i][1]), ...G9.cols.map(c => cell(c + G9.rows[i][0]))];
-  const grid = h("div", {class:"g9"}, ...G9.cols.map(c => h("div", {class:"gh"}, c)), ...row(0), ...row(1), ...row(2));
-  return [h("h3", null, "九宮格總覽"),
-    h("p", {class:"sub"}, "橫的看時間（過去、現在、未來），直的看狀態（簡單、進行、完成）。主詞都用 She，動詞都用 write。點時態名稱會跳到下面的詳細說明。"),
+  const grid = h("div", {class:"g9"}, ...G9.cols.map(c => h("div", {class:"gh"}, c)), ...row(0), ...row(1), ...row(2), ...row(3));
+  return [h("h3", null, "時態總覽（3×4 十二格）"),
+    h("p", {class:"sub"}, "橫的看時間（過去、現在、未來），直的看狀態（簡單、進行、完成、完成進行）。主詞都用 She，動詞都用 write。先背前三列的九格，第四列最後背。點時態名稱會跳到下面的詳細說明。"),
     grid,
-    h("details", {class:"g9d"}, h("summary", null, "第四列：完成進行式（九格背熟後再點開）"), h("div", {class:"g9"}, ...row(3))),
     h("h3", null, "十二種時態的詳細說明")];
 }
 function parseArts(){
