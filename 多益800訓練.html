@@ -48,6 +48,9 @@ th{background:var(--soft);white-space:nowrap}
 .hideen .g9 .ge>span{filter:blur(6px);cursor:pointer}
 .hideen .g9 .ge>span.show{filter:none}
 details.g9d>summary{cursor:pointer;color:var(--main);margin:8px 0 0}
+.gates{padding-left:1.5em;margin:8px 0}
+.gates li{margin:8px 0}
+.gates li>strong{color:var(--main)}
 .tc{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--card)}
 .tc h4{margin:0 0 4px;font-size:17px}
 .en{font-size:18px}
@@ -9698,6 +9701,23 @@ const G9 = {rows:[["簡單式","事實、習慣，或某個時間做的事"],["�
      "過去進行式":["was／were＋V-ing","was writing"],"現在進行式":["am／is／are＋V-ing","is writing"],"未來進行式":["will be＋V-ing","will be writing"],
      "過去完成式":["had＋過去分詞","had written"],"現在完成式":["have／has＋過去分詞","has written"],"未來完成式":["will have＋過去分詞","will have written"],
      "過去完成進行式":["had been＋V-ing","had been writing"],"現在完成進行式":["have／has been＋V-ing","has been writing"],"未來完成進行式":["will have been＋V-ing","will have been writing"]}};
+const GATES = [
+  ["動詞數","這個句子缺主要動詞，還是已經有了？","已經有主要動詞，空格就用 to V、V-ing 或過去分詞。","每多一個連接詞或關係代名詞（and、because、which、that），可以多一個主要動詞。"],
+  ["主被動","主詞是自己做，還是被做？","被做用 be＋過去分詞。空格後面有受詞多半是主動，沒有受詞多半是被動。","happen、occur、arrive、remain、rise 這類不及物動詞沒有被動。"],
+  ["完成","有沒有從之前累積到某個時間點？","有就用 have＋過去分詞。","常見時間詞：since、for、already、by the time。"],
+  ["進行","是不是那個時間點正在發生？","是就用 be＋V-ing。","know、own、belong、need 這類狀態動詞不用進行式。"],
+  ["時間與單複數","過去、現在還是未來？主詞是單數還是複數？","時間只改第一個字：is、was、will be；has、had、will have。主詞是單數時，第一個字用 is、has，或動詞加 s。","主詞和空格中間插了一長串（of the…、who…）時，回頭找真正的主詞。"]];
+const GATE_EX = ["句子還沒有主要動詞，空格要放主要動詞。","報告是被寫的，空格後面沒有受詞，還有 by the manager，用被動。","沒有累積到某個時間點，不用完成式。","不是那個時間點正在發生，不用進行式。","yesterday 是過去，report 是單數，用 was。"];
+function verbGates(){
+  return [h("h3", null, "動詞題五關檢查表"),
+    h("p", {class:"sub"}, "遇到動詞的題目，照這個順序一關一關問：動詞數 → 主被動 → 完成 → 進行 → 時間與單複數。"),
+    h("ol", {class:"gates"}, GATES.map(g => h("li", null, h("strong", null, g[0]), "　" + g[1], h("div", null, g[2]), h("div", {class:"sub"}, "留意：" + g[3])))),
+    h("p", {class:"sub"}, "檢查的順序和字的順序不同。字的順序是「完成 → 進行 → 被動」，例如 has been repaired、is being repaired。"),
+    h("p", null, "例題："), h("p", {class:"sent", lang:"en"}, "The report ___ by the manager yesterday."),
+    h("details", {class:"g9d"}, h("summary", null, "看每一關怎麼判斷"),
+      h("ol", {class:"gates"}, GATE_EX.map((t, i) => h("li", null, h("strong", null, GATES[i][0]), "　" + t))),
+      h("p", null, "答案：", h("strong", {lang:"en"}, "was written")))];
+}
 function tenseGrid(b){
   const star = {}; for (const a of b.items) if (a[0] === "C") star[a[2]] = a[8] === "1";
   const cell = name => { const f = G9.f[name]; return h("div", {class:"gc" + (star[name] ? " st" : "")},
@@ -9709,6 +9729,7 @@ function tenseGrid(b){
   return [h("h3", null, "時態總覽（3×4 十二格）"),
     h("p", {class:"sub"}, "橫的看時間（過去、現在、未來），直的看狀態（簡單、進行、完成、完成進行）。主詞都用 She，動詞都用 write。先背前三列的九格，第四列最後背。點時態名稱會跳到下面的詳細說明。"),
     grid,
+    ...verbGates(),
     h("h3", null, "十二種時態的詳細說明")];
 }
 function parseArts(){
