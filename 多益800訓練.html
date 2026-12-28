@@ -101,6 +101,7 @@ audio{max-width:100%;height:40px}
 <button data-t="today">今天</button><button data-t="grammar">文法</button><button data-t="read">文章</button><button data-t="listen">聽力</button><button data-t="speak">口說</button><button data-t="write">寫作</button><button data-t="cards">單字</button><button data-t="help">路線與備份</button>
 </nav>
 <div id="pf" class="sub row"></div>
+<div id="sy" class="sub row"></div>
 <div id="msg" role="status"></div>
 
 <section id="today"></section>
@@ -212,9 +213,25 @@ audio{max-width:100%;height:40px}
   </ol>
   <ul>
     <li>放到網址以後，拿到網址的人都看得到這一頁的內容（單字、文法、題目和這些說明）。你的進度只存在自己的手機和電腦裡，不會傳出去。</li>
-    <li>手機和電腦的進度各存各的。要搬進度：在一邊按「下載備份」或「分享備份」，把檔案傳到另一邊，再按「讀回備份」。</li>
+    <li>手機和電腦的進度各存各的，除非開啟下面的自動同步。手動搬進度：在一邊按「下載備份」或「分享備份」，把檔案傳到另一邊，再按「讀回備份」。</li>
     <li>手機上的聲音是手機內建的英文語音。口說的錄音功能要用網址的方式開才有。</li>
     <li>資料夾裡的 index.html、sw.js、manifest.webmanifest 和兩個圖示檔是給網址版用的；在電腦上點兩下開的時候用不到。</li>
+  </ul>
+  <h2>手機和電腦自動同步</h2>
+  <p>開啟以後，這台裝置的進度會自動存到你自己 GitHub 帳號裡的一則私人筆記（Gist）；另一台裝置打開這一頁時會自動抓最新的進度。不開也沒關係，用下面的備份手動搬一樣可以。</p>
+  <ol>
+    <li><strong>產生權杖（只要一次）</strong>：用電腦登入 GitHub，開 <a href="https://github.com/settings/personal-access-tokens/new?name=toeic-sync&amp;gists=write&amp;expires_in=none" target="_blank" rel="noopener">產生權杖的頁面</a>。確認 Account permissions 裡的 Gists 是 Read and write，其他都不用勾，按最下面的 Generate token，把出現的那一串字複製起來。</li>
+    <li><strong>第一台裝置</strong>：把權杖貼到下面的格子，按「開啟同步」。這一台的進度會先傳上去。</li>
+    <li><strong>另一台裝置</strong>：在第一台按「複製同步碼」，把同步碼傳到另一台（例如寄給自己），在那一台的這個位置貼上，按「開啟同步」。兩邊都有進度時，頁面會問你要留哪一份。</li>
+  </ol>
+  <div id="sybox"></div>
+  <ul>
+    <li>權杖和同步碼等於鑰匙，只存在這台裝置的瀏覽器裡，不會寫進備份檔，也不會出現在網頁上。不要給別人。</li>
+    <li>作答後大約 15 秒會自動上傳；頁面上方顯示「同步：已同步」就是傳好了。練完等它出現再關。</li>
+    <li>不要兩台同時練。兩邊各自有新進度時，頁面會請你選一份，另一份會被取代。</li>
+    <li>沒有網路時照常可以練，連上網後會自動補傳。</li>
+    <li>聲音的選擇和錄音開關每台裝置各自記，不會同步。</li>
+    <li>權杖過期或被刪掉時，上方會出現紅字。到這裡關閉同步，再貼一組新的就好，進度不受影響。</li>
   </ul>
   <h2>備份</h2>
   <p class="row"><button id="save">下載備份</button><button id="load">讀回備份</button><button id="share" hidden>分享備份</button><input type="file" id="file" accept=".json,.txt,application/json,text/plain" hidden></p>
@@ -9704,7 +9721,7 @@ function loadStore(){
 function save(keep){
   if (!keep) store.at = Date.now();
   if (!putStore(store) && LS_OK) say("瀏覽器存不下進度（空間不足）。請到「路線與備份」下載備份。");
-  fhQueue();
+  fhQueue(); syQueue();
 }
 
 /* ---------- 發音 ---------- */
@@ -10733,6 +10750,197 @@ async function fhInit(){
   drawPf();
 }
 
+/* ---------- 自動同步（進度存到自己 GitHub 帳號裡的私人筆記） ---------- */
+const SKEY = "toeic-sync-v1", SFILE = "toeic-progress.json", SLOCAL = ["voice","bvoice","rec"], CK = ["id","w","p","m","s","c","t","l"];
+const SY0 = {on:false, token:"", gist:"", ver:"", baseAt:0, last:0};
+let sy = Object.assign({}, SY0), syBusy = false, syTimer = null, syFirst = 0, syState = "", syBad = false, syConflict = null, syPullAt = 0, syBuiltMap = null;
+function syLoad(){ try { const x = JSON.parse(localStorage.getItem(SKEY)); if (x && typeof x === "object") sy = Object.assign({}, SY0, x); } catch(e){} }
+function sySave(){ try { localStorage.setItem(SKEY, JSON.stringify(sy)); } catch(e){} }
+function syBuilt(){ if (!syBuiltMap){ syBuiltMap = {}; for (const c of parseDeck()) syBuiltMap[c.id] = c; } return syBuiltMap; }
+function syPack(){
+  const B = syBuilt(), o = Object.assign({}, store);
+  for (const k of SLOCAL) delete o[k];
+  o.cards = store.cards.map(c => { const b = B[c.id]; return b && Object.keys(c).every(k => CK.includes(k)) && CK.every(k => c[k] === b[k]) ? c.id : c; });
+  return o;
+}
+function syUnpack(o){
+  if (!o || !Array.isArray(o.cards) || !Array.isArray(o.known)) return null;
+  const B = syBuilt(), gone = new Set(), cards = [];
+  for (const c of o.cards){
+    if (typeof c === "string"){ if (B[c]) cards.push(Object.assign({}, B[c])); else gone.add(c); }
+    else cards.push(c);
+  }
+  const x = Object.assign({}, o, {cards, known:o.known.filter(id => !gone.has(id))});
+  for (const k of SLOCAL) if (store[k] !== undefined) x[k] = store[k];
+  return valid(x) ? x : null;
+}
+async function syGz(str){
+  const buf = new Uint8Array(await new Response(new Blob([str]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+  let s = ""; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+async function syUngz(b64){
+  const bin = atob(b64), u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+}
+async function syEncode(){
+  const body = JSON.stringify(syPack()); let enc = "plain", data = body;
+  if ("CompressionStream" in window){ try { data = await syGz(body); enc = "gz"; } catch(e){ enc = "plain"; data = body; } }
+  return JSON.stringify({app:"toeic800", v:1, at:store.at, n:Object.keys(store.prog).length, enc, data});
+}
+async function syDecode(text){
+  let e; try { e = JSON.parse(text); } catch(x){ return null; }
+  if (!e || e.app !== "toeic800" || typeof e.data !== "string") return null;
+  let body = e.data;
+  if (e.enc === "gz"){
+    if (!("DecompressionStream" in window)){ const x = new Error("old"); x.code = -1; throw x; }
+    body = await syUngz(e.data);
+  }
+  let o; try { o = JSON.parse(body); } catch(x){ return null; }
+  return syUnpack(o);
+}
+async function ghApi(method, path, body){
+  let r;
+  try {
+    r = await fetch("https://api.github.com" + path, {method, cache:"no-store",
+      headers:Object.assign({Authorization:"Bearer " + sy.token, Accept:"application/vnd.github+json"}, body ? {"Content-Type":"application/json"} : {}),
+      body:body ? JSON.stringify(body) : undefined});
+  } catch(e){ const x = new Error("net"); x.code = 0; throw x; }
+  if (!r.ok){ const x = new Error("http " + r.status); x.code = r.status; throw x; }
+  return r.json();
+}
+const syVer = g => g && g.history && g.history[0] ? g.history[0].version : (g && g.updated_at) || "";
+async function syHead(){ const c = await ghApi("GET", "/gists/" + sy.gist + "/commits?per_page=1"); return c && c[0] ? c[0].version : ""; }
+async function syRemote(){
+  const g = await ghApi("GET", "/gists/" + sy.gist), f = g.files && g.files[SFILE];
+  if (!f) return {ver:syVer(g), x:null};
+  let text = f.content;
+  if (f.truncated){ try { text = await (await fetch(f.raw_url, {cache:"no-store"})).text(); } catch(e){ const x = new Error("net"); x.code = 0; throw x; } }
+  return {ver:syVer(g), x:await syDecode(text)};
+}
+async function syPush(){
+  const at = store.at, g = await ghApi("PATCH", "/gists/" + sy.gist, {files:{[SFILE]:{content:await syEncode()}}});
+  sy.ver = syVer(g); sy.baseAt = at;
+}
+function syAdopt(x, ver){
+  sy.ver = ver; sy.baseAt = x.at || 0; sySave();
+  putStore(x); loadStore(); init(); say("已換成另一台裝置的最新進度。");
+}
+function syErr(e){
+  const c = e && e.code;
+  if (c === 0) return "連不上 GitHub（可能沒有網路）。進度先存在這台裝置，連上網後會再同步。";
+  if (c === -1) return "這個瀏覽器太舊，讀不了同步的資料。請更新瀏覽器。";
+  if (c === 401) return "權杖無效或已過期。請到「路線與備份」關閉同步，再貼一組新的權杖。";
+  if (c === 403 || c === 429) return "GitHub 拒絕了這次同步：權杖沒有 Gists 的寫入權限，或短時間內同步太多次。";
+  if (c === 404) return "找不到同步用的筆記（可能被刪掉了，或同步碼貼錯）。請關閉同步後重新開啟。";
+  return "同步失敗" + (c ? "（代碼 " + c + "）" : "") + "，稍後會再試。";
+}
+const syDirty = () => store.at !== sy.baseAt;
+async function syRun(){
+  if (!sy.on || !sy.token || !sy.gist || syBusy || syConflict) return;
+  syBusy = true; syState = "同步中…"; syBad = false; drawSy();
+  try {
+    const head = await syHead();
+    if (head !== sy.ver){
+      const r = await syRemote();
+      if (!r.x || (!hasWork(r.x) && hasWork(store))){ sy.ver = r.ver; await syPush(); }
+      else if (!syDirty() || !hasWork(store)) syAdopt(r.x, r.ver);
+      else if ((r.x.at || 0) === store.at){ sy.ver = r.ver; sy.baseAt = store.at; }
+      else syConflict = r;
+    } else if (syDirty()) await syPush();
+    sy.last = Date.now(); syState = "";
+  } catch(e){ syState = syErr(e); syBad = true; }
+  syBusy = false; sySave(); drawSy();
+  if (!syBad && !syConflict && syDirty()) syQueue();
+}
+function syQueue(){
+  if (!sy.on || !sy.gist || syConflict || !syDirty()) return;
+  if (!syFirst) syFirst = Date.now();
+  clearTimeout(syTimer);
+  syTimer = setTimeout(() => { syFirst = 0; syRun(); }, Date.now() - syFirst > 90000 ? 0 : 15000);
+  if (!syBusy && !syState) drawSy();
+}
+async function syResolve(mine){
+  const c = syConflict; if (!c || syBusy) return;
+  syConflict = null;
+  if (!mine){ syAdopt(c.x, c.ver); sy.last = Date.now(); sySave(); return drawSy(); }
+  syBusy = true; syState = "同步中…"; syBad = false; drawSy();
+  try { sy.ver = c.ver; await syPush(); sy.last = Date.now(); syState = ""; }
+  catch(e){ syState = syErr(e); syBad = true; }
+  syBusy = false; sySave(); drawSy();
+}
+async function syEnable(raw){
+  if (syBusy) return;
+  const parts = String(raw || "").trim().split("#"), token = parts[0].trim(), given = (parts[1] || "").trim();
+  if (!token) return say("請先貼上權杖或同步碼。");
+  sy = Object.assign({}, SY0, {token}); syConflict = null; syBusy = true; syState = "連線中…"; syBad = false; drawSy();
+  try {
+    let id = given;
+    if (id) await ghApi("GET", "/gists/" + id + "/commits?per_page=1");
+    for (let p = 1; p <= 3 && !id; p++){
+      const list = await ghApi("GET", "/gists?per_page=100&page=" + p), g = list.find(g => g.files && g.files[SFILE]);
+      if (g) id = g.id;
+      if (list.length < 100) break;
+    }
+    if (id){ sy.gist = id; sy.baseAt = hasWork(store) ? -1 : store.at; sy.on = true; }
+    else {
+      const at = store.at, g = await ghApi("POST", "/gists", {description:"多益 800 訓練的進度（自動同步用，請不要手動修改）", public:false, files:{[SFILE]:{content:await syEncode()}}});
+      sy.gist = g.id; sy.ver = syVer(g); sy.baseAt = at; sy.on = true; sy.last = Date.now();
+      say("已開啟同步，這一台的進度已經傳上去。另一台裝置請貼「同步碼」。");
+    }
+    syState = "";
+  } catch(e){
+    syState = e && e.code === 404 ? "同步碼不對，找不到那一則筆記。請回第一台重新按「複製同步碼」再貼一次。" : e && e.code === 401 ? "權杖無效或已過期。請重新產生一組再貼上。" : syErr(e);
+    syBad = true; sy = Object.assign({}, SY0);
+  }
+  syBusy = false; sySave(); drawSy();
+  if (sy.on && !sy.ver) syRun();
+}
+function syOff(){
+  clearTimeout(syTimer); sy = Object.assign({}, SY0); syConflict = null; syState = ""; syBad = false; sySave(); drawSy();
+  say("已關閉同步。這台裝置的進度還在；GitHub 上的那一份也沒有刪。");
+}
+const syTime = t => { const d = new Date(t), z = n => String(n).padStart(2, "0"); return (d.getMonth() + 1) + "/" + d.getDate() + " " + z(d.getHours()) + ":" + z(d.getMinutes()); };
+function syLine(){
+  if (syConflict){
+    const x = syConflict.x;
+    return "另一台裝置也有新的進度（那一份：" + (x.at ? syTime(x.at) : "時間不明") + "，學過 " + Object.keys(x.prog).length + " 個單字；這一台：" + (store.at ? syTime(store.at) : "時間不明") + "，學過 " + Object.keys(store.prog).length + " 個單字）。要留哪一份？";
+  }
+  if (syState) return "同步：" + syState;
+  if (syDirty()) return "同步：有新的進度，稍後自動上傳。";
+  return "同步：已同步" + (sy.last ? "（" + syTime(sy.last) + "）" : "") + "。";
+}
+function drawSy(){
+  const top = $("sy"), box = $("sybox"), b = (t, f, cls) => h("button", {type:"button", class:"say" + (cls ? " " + cls : ""), onclick:f}, t);
+  const pick = () => [b("用另一台的", () => syResolve(false), "primary"), b("用這一台的", () => syResolve(true))];
+  if (top){
+    if (sy.on || syState) top.replaceChildren(h("span", syBad || syConflict ? {style:"color:var(--bad)"} : null, sy.on ? syLine() : "同步：" + syState), ...(syConflict ? pick() : []));
+    else top.replaceChildren();
+  }
+  if (!box) return;
+  if (!LS_OK) return box.replaceChildren(h("p", {class:"sub"}, "用這種方式開啟時瀏覽器不讓這一頁存設定，所以不能自動同步。"));
+  if (!sy.on){
+    const inp = h("input", {type:"password", placeholder:"貼上權杖或同步碼", autocomplete:"off", autocapitalize:"off", spellcheck:"false", style:"flex:1;min-width:200px"});
+    return box.replaceChildren(h("p", {class:"row"}, inp, h("button", {type:"button", class:"primary", onclick:() => syEnable(inp.value)}, "開啟同步")),
+      h("p", {class:"sub"}, syState ? "同步：" + syState : "還沒開啟同步。"));
+  }
+  const code = sy.token + "#" + sy.gist;
+  box.replaceChildren(h("p", syBad || syConflict ? {style:"color:var(--bad)"} : null, syLine()),
+    h("p", {class:"row"}, ...(syConflict ? pick() : [b("立刻同步", () => { clearTimeout(syTimer); syFirst = 0; syRun(); })]),
+      b("複製同步碼", async () => {
+        try { await navigator.clipboard.writeText(code); say("同步碼已複製。到另一台裝置的這個位置貼上，再按「開啟同步」。同步碼等於鑰匙，不要給別人。"); }
+        catch(e){ const t = h("input", {type:"text", readonly:"", value:code, style:"width:100%"}); box.append(h("p", {class:"sub"}, "這個瀏覽器不能自動複製，請自己全選複製："), t); t.focus(); t.select(); }
+      }),
+      b("關閉同步", () => { if (confirm("關閉這台裝置的自動同步？進度不會被刪除。")) syOff(); })));
+}
+document.addEventListener("visibilitychange", () => {
+  if (!sy.on) return;
+  if (document.visibilityState === "visible"){ if (Date.now() - syPullAt > 20000){ syPullAt = Date.now(); syRun(); } }
+  else if (syDirty()){ clearTimeout(syTimer); syFirst = 0; syRun(); }
+});
+window.addEventListener("online", () => { if (sy.on) syRun(); });
+
 /* ---------- 備份 ---------- */
 $("save").onclick = () => {
   const a = el("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(store)],{type:"application/json"}));
@@ -10750,7 +10958,7 @@ $("file").onchange = async ev => {
   let x; try { x = JSON.parse(await f.text()); } catch(e){ x = null; }
   if (!valid(x)) return say("這個檔案不是這一頁的備份，沒有讀入。");
   if (!confirm("用備份的內容取代現在的單字、文章和進度？")) return;
-  x.at = Date.now(); putStore(x); loadStore(); init(); say("已讀回備份。");
+  x.at = Date.now(); putStore(x); loadStore(); init(); say("已讀回備份。"); syQueue();
 };
 
 /* ---------- 頁籤與鍵盤 ---------- */
@@ -10804,6 +11012,7 @@ function init(){
   gView = aView = lView = sView = wView = null; tab("today");
 }
 loadStore(); init(); fhInit();
+syLoad(); drawSy(); syRun();
 if (location.protocol === "https:"){
   document.head.append(h("link", {rel:"manifest", href:"manifest.webmanifest"}), h("link", {rel:"apple-touch-icon", href:"icon-192.png"}));
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
