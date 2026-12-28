@@ -36,6 +36,18 @@ table{border-collapse:collapse;width:100%;font-size:16px}
 th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
 th{background:var(--soft);white-space:nowrap}
 .tense{display:grid;gap:10px}
+.g9{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0}
+.g9 .gh{text-align:center;font-weight:700;color:var(--main)}
+.g9 .gr{grid-column:1/-1;font-size:14px;color:var(--sub);margin-top:6px}
+.g9 .gr b{color:var(--ink);font-size:16px}
+.g9 .gc{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 8px;min-width:0;overflow-wrap:anywhere}
+.g9 .gc.st{border-color:var(--main)}
+.g9 .gn{display:block;width:100%;text-align:left;background:none;border:0;padding:0;margin:0;font:inherit;font-size:14px;font-weight:700;color:var(--main);cursor:pointer;min-height:0}
+.g9 .gf{font-size:13px;color:var(--sub)}
+.g9 .ge{font-size:16px}
+.hideen .g9 .ge>span{filter:blur(6px);cursor:pointer}
+.hideen .g9 .ge>span.show{filter:none}
+details.g9d>summary{cursor:pointer;color:var(--main);margin:8px 0 0}
 .tc{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--card)}
 .tc h4{margin:0 0 4px;font-size:17px}
 .en{font-size:18px}
@@ -9681,6 +9693,25 @@ function parseGrammar(){
   }
   return out;
 }
+const G9 = {rows:[["簡單式","事實、習慣，或某個時間做的事"],["進行式","那個時間點正在做"],["完成式","到那個時間點為止，已經做完"],["完成進行式","到那個時間點為止，一直在做"]], cols:["過去","現在","未來"],
+  f:{"過去簡單式":["動詞過去式","wrote"],"現在簡單式":["動詞原形（he、she、it 加 s）","writes"],"未來簡單式":["will＋原形","will write"],
+     "過去進行式":["was／were＋V-ing","was writing"],"現在進行式":["am／is／are＋V-ing","is writing"],"未來進行式":["will be＋V-ing","will be writing"],
+     "過去完成式":["had＋過去分詞","had written"],"現在完成式":["have／has＋過去分詞","has written"],"未來完成式":["will have＋過去分詞","will have written"],
+     "過去完成進行式":["had been＋V-ing","had been writing"],"現在完成進行式":["have／has been＋V-ing","has been writing"],"未來完成進行式":["will have been＋V-ing","will have been writing"]}};
+function tenseGrid(b){
+  const star = {}; for (const a of b.items) if (a[0] === "C") star[a[2]] = a[8] === "1";
+  const cell = name => { const f = G9.f[name]; return h("div", {class:"gc" + (star[name] ? " st" : "")},
+    h("button", {type:"button", class:"gn", title:"看這個時態的詳細說明", onclick(){ const t = document.getElementById("tc-" + name); if (t) t.scrollIntoView({behavior:"smooth", block:"start"}); }}, (star[name] ? "★ " : "") + name),
+    h("div", {class:"gf"}, f[0]),
+    h("div", {class:"ge", lang:"en"}, h("span", {onclick(e){ e.currentTarget.classList.add("show"); }}, "She ", h("strong", null, f[1])))); };
+  const row = i => [h("div", {class:"gr"}, h("b", null, G9.rows[i][0]), "　" + G9.rows[i][1]), ...G9.cols.map(c => cell(c + G9.rows[i][0]))];
+  const grid = h("div", {class:"g9"}, ...G9.cols.map(c => h("div", {class:"gh"}, c)), ...row(0), ...row(1), ...row(2));
+  return [h("h3", null, "九宮格總覽"),
+    h("p", {class:"sub"}, "橫的看時間（過去、現在、未來），直的看狀態（簡單、進行、完成）。主詞都用 She，動詞都用 write。點時態名稱會跳到下面的詳細說明。"),
+    grid,
+    h("details", {class:"g9d"}, h("summary", null, "第四列：完成進行式（九格背熟後再點開）"), h("div", {class:"g9"}, ...row(3))),
+    h("h3", null, "十二種時態的詳細說明")];
+}
 function parseArts(){
   const out = []; let a;
   for (const raw of ARTS.trim().split("\n")){
@@ -9911,6 +9942,7 @@ function drawGrammar(){
   const hide = h("input", {type:"checkbox", id:"hideen", onchange(e){ body.classList.toggle("hideen", e.target.checked); body.querySelectorAll(".show").forEach(x => x.classList.remove("show")); }});
   box.append(h("p", null, h("button", {onclick(){ gView = null; drawGrammar(); }}, "← 回文法目錄")), h("h2", null, b.title), h("p", {class:"sub"}, b.sub),
     (b.ex.length || b.items.some(a => a[0] === "C")) && h("label", {class:"row"}, hide, " 遮住英文例句（先自己講，再點一下看答案）"), body);
+  if (b.id === "tense") body.append(...tenseGrid(b));
   let table = null, tense = null, group = ""; const zh = [];
   for (const a of b.items){
     if (a[0] === "N"){ body.append(h("p", null, a[1])); table = tense = null; }
@@ -9918,7 +9950,7 @@ function drawGrammar(){
     else if (a[0] === "Z") zh.push(a[1]);
     else if (a[0] === "C"){
       if (a[1] !== group){ group = a[1]; tense = h("div", {class:"tense"}); body.append(h("h3", null, group), tense); table = null; }
-      tense.append(h("div", {class:"tc"}, h("h4", null, (a[8] === "1" ? "★ " : "") + a[2]), h("div", {class:"sub"}, "公式：" + a[3]), enLine(a[4]), h("div", null, a[5]),
+      tense.append(h("div", {class:"tc", id:"tc-" + a[2]}, h("h4", null, (a[8] === "1" ? "★ " : "") + a[2]), h("div", {class:"sub"}, "公式：" + a[3]), enLine(a[4]), h("div", null, a[5]),
         h("div", {class:"sub"}, "用在：" + a[7]), h("div", {class:"sub"}, "時間詞：" + a[6])));
     }
     else if (a[0] === "H"){ table = h("table", null, h("tr", null, a.slice(1).map(t => h("th", null, t)))); body.append(h("div", {class:"tw"}, table)); tense = null; }
