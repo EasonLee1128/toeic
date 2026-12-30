@@ -12537,9 +12537,15 @@ async function recOpen(){
   try { recStream = await navigator.mediaDevices.getUserMedia({audio:true}); return true; }
   catch(e){ say("沒有拿到麥克風，這次不錄音。也可以用手機或電腦內建的錄音程式錄。"); return false; }
 }
-function recStart(){
+let recPending = 0, recWant = false, runSkip = null;
+function recRelease(){
+  if (recNow || recPending){ recWant = true; return; }
+  recWant = false;
+  if (recStream){ recStream.getTracks().forEach(t => t.stop()); recStream = null; }
+}
+function recStart(label, out){
   if (!recStream) return;
-  try { const r = new MediaRecorder(recStream); r.parts = []; r.ondataavailable = e => { if (e.data && e.data.size) r.parts.push(e.data); }; r.start(); recNow = r; }
+  try { const r = new MediaRecorder(recStream); r.parts = []; r.label = label; r.out = out; r.ondataavailable = e => { if (e.data && e.data.size) r.parts.push(e.data); }; r.start(); recNow = r; }
   catch(e){ recNow = null; }
 }
 const REC_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
@@ -12564,16 +12570,23 @@ function recItem(blob, label){
 }
 function recStop(label, out){
   const r = recNow; recNow = null;
-  if (!r || r.state === "inactive") return;
-  r.onstop = () => {
-    if (!out || !r.parts.length) return;
-    out.append(recItem(new Blob(r.parts, {type:r.mimeType || "audio/webm"}), label));
+  if (!r || r.state === "inactive"){ if (recWant) recRelease(); return; }
+  recPending++;
+  let fired = false;
+  const fin = () => {
+    if (fired) return; fired = true; recPending = Math.max(0, recPending - 1);
+    if (out && r.parts.length) out.append(recItem(new Blob(r.parts, {type:(r.mimeType || "audio/webm").split(";")[0]}), label));
+    if (recWant) recRelease();
   };
-  try { r.stop(); } catch(e){}
+  r.onstop = fin;
+  try { r.stop(); setTimeout(fin, 1500); } catch(e){ fin(); }
 }
-function runStop(){ runTok++; clearInterval(runInt); stopPlay(); recStop(); }
+function runStop(keep){
+  runTok++; clearInterval(runInt); stopPlay(); runSkip = null;
+  if (keep && recNow) recStop(recNow.label, recNow.out); else recStop();
+}
 function swLeave(){
-  runStop(); clearInterval(wInt);
+  runStop(); clearInterval(wInt); recWant = false;
   if (recStream){ recStream.getTracks().forEach(t => t.stop()); recStream = null; }
   recUrls.forEach(u => URL.revokeObjectURL(u)); recUrls = [];
 }
@@ -12585,8 +12598,9 @@ function runSteps(steps, ui, onDone){
   runStop(); const my = ++runTok; let i = 0;
   const next = () => {
     if (my !== runTok) return;
+    runSkip = null;
     const s = steps[i++];
-    if (!s){ ui.label.textContent = "結束"; ui.num.textContent = ""; beep(); if (onDone) onDone(); return; }
+    if (!s){ ui.label.textContent = "結束"; ui.num.textContent = ""; beep(); recRelease(); if (onDone) onDone(); return; }
     if (s.pre) s.pre();
     if (s.say){
       ui.label.textContent = (s.label || "題目") + "（播放中）"; ui.num.textContent = "";
@@ -12596,11 +12610,13 @@ function runSteps(steps, ui, onDone){
       return;
     }
     ui.label.textContent = s.label; const end = Date.now() + s.sec * 1000;
-    beep(); if (s.rec) recStart();
+    beep(); if (s.rec) recStart(s.recName || "你的回答", ui.recs);
+    const done = () => { if (my !== runTok) return; clearInterval(runInt); if (s.rec) recStop(s.recName || "你的回答", ui.recs); next(); };
+    runSkip = done;
     const tick = () => {
       if (my !== runTok) return clearInterval(runInt);
       const left = Math.max(0, Math.ceil((end - Date.now()) / 1000)); ui.num.textContent = left + " 秒";
-      if (left <= 0){ clearInterval(runInt); if (s.rec) recStop(s.recName || "你的回答", ui.recs); next(); }
+      if (left <= 0) done();
     };
     tick(); runInt = setInterval(tick, 200);
   };
@@ -12723,11 +12739,12 @@ function drawSpeak(){
     ? h("label", {class:"row", style:"flex-wrap:nowrap;align-items:flex-start"}, h("input", {type:"checkbox", style:"flex:none;width:22px;height:22px;margin-top:3px", checked:store.rec, onchange(e){ store.rec = e.target.checked; save(); }}), h("span", null, "回答時錄音，練完可以聽自己的聲音（要允許使用麥克風；錄音不會自動存檔，要留下來請按播放器旁的「儲存錄音」）"))
     : h("p", {class:"sub"}, "這個瀏覽器或這種開啟方式不能在頁面裡錄音。可以用手機的錄音程式錄下來，再對照示範。");
   const start = async () => {
-    ui.recs.replaceChildren(); ask.replaceChildren(); say("");
+    ui.recs.replaceChildren(); ask.replaceChildren(); say(""); recWant = false;
     const on = store.rec && await recOpen();
     runSteps(steps, ui, () => { swMark(store.sdone, x); ans.open = true; say("練完了。" + (on ? "先聽自己的錄音，再" : "") + "對照示範答案，把示範跟著唸三遍。"); });
   };
-  box.append(recRow, h("p", {class:"row"}, h("button", {type:"button", class:"primary", onclick:start}, "開始"), h("button", {type:"button", onclick(){ runStop(); ui.label.textContent = "已停止"; ui.num.textContent = ""; }}, "停")),
+  box.append(recRow, h("p", {class:"row"}, h("button", {type:"button", class:"primary", onclick:start}, "開始"), h("button", {type:"button", onclick(){ if (runSkip) runSkip(); }}, "下一段"), h("button", {type:"button", onclick(){ const had = !!recNow; runStop(true); recRelease(); ui.label.textContent = "已停止"; ui.num.textContent = ""; if (had) say("錄到的部分留在下面，可以播放或儲存。"); }}, "停")),
+    h("p", {class:"sub"}, "講完了可以按「下一段」，不用等時間跑完。按「停」會結束這次練習，已經錄到的會留在下面。"),
     ui.box, ask, ui.recs, ans, swNext(x, sOpen, sBack, "口說目錄"));
   ui.label.textContent = "按「開始」計時";
 }
