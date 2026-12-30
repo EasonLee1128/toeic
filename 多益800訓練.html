@@ -12542,13 +12542,32 @@ function recStart(){
   try { const r = new MediaRecorder(recStream); r.parts = []; r.ondataavailable = e => { if (e.data && e.data.size) r.parts.push(e.data); }; r.start(); recNow = r; }
   catch(e){ recNow = null; }
 }
+const REC_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+function recName(blob, label){
+  const d = new Date(), z = n => String(n).padStart(2, "0"), t = blob.type || "";
+  const ext = /mp4|m4a|aac/.test(t) ? "m4a" : /ogg/.test(t) ? "ogg" : /wav/.test(t) ? "wav" : "webm";
+  const tag = String(label || "").replace(/[^0-9A-Za-z\u4e00-\u9fff]+/g, "").slice(0, 16);
+  return "toeic口說_" + day().replace(/-/g, "") + "_" + z(d.getHours()) + z(d.getMinutes()) + z(d.getSeconds()) + (tag ? "_" + tag : "") + "." + ext;
+}
+function recItem(blob, label){
+  const url = URL.createObjectURL(blob); recUrls.push(url);
+  const name = recName(blob, label);
+  const down = () => { const a = el("a"); a.href = url; a.download = name; a.click(); say("已下載「" + name + "」，在瀏覽器的下載資料夾。"); };
+  const keep = async () => {
+    let file = null; try { file = new File([blob], name, {type:blob.type}); } catch(e){}
+    if (REC_MOBILE && file && navigator.canShare && navigator.canShare({files:[file]})){
+      try { await navigator.share({files:[file]}); say("在分享選單選「儲存到檔案」就會留在手機裡。"); }
+      catch(e){ if (!e || e.name !== "AbortError") down(); }
+    } else down();
+  };
+  return h("div", {class:"row"}, h("span", {class:"sub"}, label), h("audio", {controls:true, src:url}), h("button", {type:"button", onclick:keep}, "儲存錄音"));
+}
 function recStop(label, out){
   const r = recNow; recNow = null;
   if (!r || r.state === "inactive") return;
   r.onstop = () => {
     if (!out || !r.parts.length) return;
-    const url = URL.createObjectURL(new Blob(r.parts, {type:r.mimeType || "audio/webm"})); recUrls.push(url);
-    out.append(h("div", {class:"row"}, h("span", {class:"sub"}, label), h("audio", {controls:true, src:url})));
+    out.append(recItem(new Blob(r.parts, {type:r.mimeType || "audio/webm"}), label));
   };
   try { r.stop(); } catch(e){}
 }
@@ -12701,7 +12720,7 @@ function drawSpeak(){
   if (x.k.length) ans.append(kBox(x.k));
   ans.append(addArtBtn(x, lines));
   const recRow = REC_OK
-    ? h("label", {class:"row", style:"flex-wrap:nowrap;align-items:flex-start"}, h("input", {type:"checkbox", style:"flex:none;width:22px;height:22px;margin-top:3px", checked:store.rec, onchange(e){ store.rec = e.target.checked; save(); }}), h("span", null, "回答時錄音，練完可以聽自己的聲音（要允許使用麥克風；錄音不會存檔）"))
+    ? h("label", {class:"row", style:"flex-wrap:nowrap;align-items:flex-start"}, h("input", {type:"checkbox", style:"flex:none;width:22px;height:22px;margin-top:3px", checked:store.rec, onchange(e){ store.rec = e.target.checked; save(); }}), h("span", null, "回答時錄音，練完可以聽自己的聲音（要允許使用麥克風；錄音不會自動存檔，要留下來請按播放器旁的「儲存錄音」）"))
     : h("p", {class:"sub"}, "這個瀏覽器或這種開啟方式不能在頁面裡錄音。可以用手機的錄音程式錄下來，再對照示範。");
   const start = async () => {
     ui.recs.replaceChildren(); ask.replaceChildren(); say("");
